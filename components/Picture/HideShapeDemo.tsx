@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FC } from 'react';
-import { Animated, ImageBackground, StyleSheet, Text, View } from 'react-native';
+import {
+  Animated,
+  ImageBackground,
+  PixelRatio,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { GlobalStyle } from '../../constants/theme';
@@ -53,9 +60,12 @@ const PHASE_WINNING_GUESS = 7;
 
 const SEGMENT_STEP_MS = SEGMENT_STAGGER_MS - SEGMENT_DURATION_MS;
 
-// Vertical space kept free below the demo box so the per-phase caption stays
-// fully on-screen when the height clamp binds (landscape / short screens).
-export const CAPTION_RESERVE_PX = 44;
+// Vertical space kept free below the demo box so the overlay chrome (title
+// row + caption up to 2 lines) stays fully on-screen when the height clamp
+// binds (landscape / short screens), with slack for the edge-to-edge gesture
+// zone. 88px base × fontScale (floor 1): the title and 2-line caption scale
+// with the font, so the reserve scales with them.
+export const OVERLAY_CHROME_RESERVE_PX = 88;
 
 const FARM_BACKGROUND = require('../../assets/tutorial/farm_pict_hide_320.jpg');
 
@@ -191,10 +201,11 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
     [groupOpacity, overlayFade]
   );
 
+  const fontScale = PixelRatio.getFontScale();
   const demoSide = Math.min(
     imageDimensionStyle.width,
     imageDimensionStyle.height,
-    screenHeight - CAPTION_RESERVE_PX
+    screenHeight - OVERLAY_CHROME_RESERVE_PX * Math.max(1, fontScale)
   );
 
   const pointsPx = useMemo<Point[][]>(
@@ -397,6 +408,15 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
       testID="game.picture.hide-cue"
       pointerEvents="none"
     >
+      <Text
+        testID="game.picture.hide-cue-title"
+        pointerEvents="none"
+        numberOfLines={2}
+        adjustsFontSizeToFit
+        style={styles.title}
+      >
+        {t('game.picture.hideCueLabel')}
+      </Text>
       <View
         style={[styles.demoBox, { width: demoSide, height: demoSide }]}
         accessibilityLabel={t('game.picture.hideCueLabel')}
@@ -492,6 +512,7 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
         <Text
           testID="game.picture.hide-cue-caption"
           pointerEvents="none"
+          numberOfLines={2}
           style={styles.caption}
         >
           {t(captionKey)}
@@ -522,6 +543,17 @@ const styles = StyleSheet.create({
   demoImage: {
     width: '100%',
     height: '100%',
+  },
+  title: {
+    marginBottom: 8,
+    paddingHorizontal: 10,
+    color: GlobalStyle.color.onSurface,
+    textShadowColor: GlobalStyle.color.scrim,
+    textShadowRadius: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+    maxWidth: '90%',
   },
   caption: {
     marginTop: 8,

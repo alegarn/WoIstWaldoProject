@@ -10,9 +10,11 @@
 // the exact outline in primaryColor with the corridor appearing ONLY there as
 // ONE unit, then the almost-barn follower draws in the success color with the
 // SUCCESS pill; a caption (`game.picture.hide-cue-caption`) renders BELOW the
-// demo box per phase; the demo renders null after ≈11.5s; the demo box side is
-// clamped to `screenHeight - CAPTION_RESERVE_PX` (landscape-safe, caption stays
-// on-screen); playback never restarts on
+// demo box per phase (wrapped at 2 lines); a visible title row
+// (`game.picture.hide-cue-title`, the `game.picture.hideCueLabel` copy) renders
+// ABOVE the demo box for the whole demo; the demo renders null after ≈11.5s;
+// the demo box side is clamped to `screenHeight - OVERLAY_CHROME_RESERVE_PX`
+// (landscape-safe, title + caption stay on-screen); playback never restarts on
 // parent re-renders with new prop object identity; clean unmount mid-play;
 // every animation on the JS driver (`useNativeDriver: false`).
 //
@@ -23,11 +25,13 @@
 // one rAF frame).
 
 import React from 'react';
-import { Animated, StyleSheet } from 'react-native';
+import { Animated, PixelRatio, StyleSheet } from 'react-native';
 import type { TestInstance, TestNode } from 'test-renderer';
 import { act, render, type RenderResult } from '@testing-library/react-native';
 
-import HideShapeDemo, { CAPTION_RESERVE_PX } from '../components/Picture/HideShapeDemo';
+import HideShapeDemo, {
+  OVERLAY_CHROME_RESERVE_PX,
+} from '../components/Picture/HideShapeDemo';
 import {
   looseHideVsSloppyGuessScores,
   looseHideVsExactGuessScore,
@@ -46,6 +50,7 @@ const GUESS_B_BARS = 9;
 const TIGHT_BARS = 17;
 const ALMOST_BARS = 17;
 const ROOT_TEST_ID = 'game.picture.hide-cue';
+const TITLE_TEST_ID = 'game.picture.hide-cue-title';
 const VERDICT_TEST_ID = 'game.picture.hide-cue-verdict';
 const CAPTION_TEST_ID = 'game.picture.hide-cue-caption';
 const BAND_TEST_ID = 'game.picture.trace-band';
@@ -136,6 +141,12 @@ function findBandRoot(view: RenderResult): TestInstance | null {
     (node) => node.props.testID === BAND_TEST_ID
   );
   return matches[0] ?? null;
+}
+
+function findTitles(view: RenderResult): TestInstance[] {
+  return view.container.queryAll(
+    (node) => node.props.testID === TITLE_TEST_ID
+  );
 }
 
 function findPills(view: RenderResult): TestInstance[] {
@@ -269,6 +280,10 @@ function unionBox(boxes: BBox[]): BBox {
 describe('HideShapeDemo', () => {
   beforeEach(() => {
     useFakeAnimationTimers();
+    // The jest env's Dimensions window has no fontScale, so getFontScale()
+    // falls back to PixelRatio.get() = 2; pin the fs1 baseline to 1. The fs2
+    // matrix row overrides this spy with 2.
+    jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(1);
   });
 
   afterEach(() => {
@@ -288,31 +303,83 @@ describe('HideShapeDemo', () => {
     expect(labeled!.props.pointerEvents).toBe('none');
   });
 
+  it('renders the visible hideCueLabel title above the demo box from t=0 until the demo unmounts', async () => {
+    const view = await renderDemo();
+
+    const assertWholeTitle = () => {
+      const titles = findTitles(view);
+      expect(titles).toHaveLength(1);
+      expect(titles[0].props.children).toBe(LABEL);
+      expect(titles[0].props.numberOfLines).toBe(2);
+      expect(titles[0].props.adjustsFontSizeToFit).toBe(true);
+      expect(titles[0].props.pointerEvents).toBe('none');
+      return titles;
+    };
+
+    const titles = assertWholeTitle();
+    const labeled = findLabeledNode(view);
+    expect(labeled).not.toBeNull();
+    expect(isInsideNode(titles[0], labeled!)).toBe(false);
+
+    // Column order: the title is a root child rendered BEFORE the demo box
+    // (which stays a sibling below it, with the caption further below).
+    const root = findRoot(view)!;
+    const hostChildren = root.children.filter(
+      (child: TestNode) => typeof child !== 'string' && typeof child.type === 'string'
+    ) as unknown as TestInstance[];
+    const titleIndex = hostChildren.indexOf(titles[0]);
+    const boxIndex = hostChildren.indexOf(labeled!);
+    expect(titleIndex).toBeGreaterThanOrEqual(0);
+    expect(boxIndex).toBeGreaterThan(titleIndex);
+
+    await advance(2500);
+    assertWholeTitle();
+
+    await advance(4000);
+    assertWholeTitle();
+
+    await advance(2000);
+    assertWholeTitle();
+
+    // Past the ≈11.2s fade-out the whole overlay (title included) is gone.
+    await advance(3000);
+    expect(view.toJSON()).toBeNull();
+    expect(findTitles(view)).toHaveLength(0);
+  });
+
   it.each([
     { name: 'portrait', dims: { width: 240, height: 320 }, screenHeight: 640 },
-    { name: 'landscape height-bound (reserve not binding)', dims: { width: 915, height: 610 }, screenHeight: 660 },
+    { name: 'landscape reserve-bound (formula fallback, 660 − 88 wins)', dims: { width: 915, height: 610 }, screenHeight: 660 },
     { name: 'square', dims: { width: 320, height: 320 }, screenHeight: 640 },
-    { name: 'wide landscape clamped to screenHeight minus caption reserve', dims: { width: 800, height: 450 }, screenHeight: 360, expectedSide: 316 },
-    { name: 'large landscape clamped to screenHeight minus caption reserve', dims: { width: 915, height: 610 }, screenHeight: 412, expectedSide: 368 },
+    // Reserve-bound rows pin the literal: side = min(w, h, screenHeight − 88).
+    { name: 'wide landscape clamped to screenHeight minus the overlay chrome reserve', dims: { width: 800, height: 450 }, screenHeight: 360, expectedSide: 272 },
+    { name: 'large landscape clamped to screenHeight minus the overlay chrome reserve', dims: { width: 915, height: 610 }, screenHeight: 412, expectedSide: 324 },
+    // fs2 row pins the literal: side = 360 − 88 × 2 = 184 (reserve scales with font scale).
+    { name: 'wide landscape at font scale 2 clamped to screenHeight minus the scaled overlay chrome reserve', dims: { width: 800, height: 450 }, screenHeight: 360, expectedSide: 184, fontScale: 2 },
   ])(
-    'draws the exact-barn punchline mapped box-local with the demo side clamped to screenHeight minus the caption reserve ($name)',
+    'draws the exact-barn punchline mapped box-local with the demo side clamped to screenHeight minus the overlay chrome reserve ($name)',
     async ({
       name,
       dims,
       screenHeight,
       expectedSide,
+      fontScale,
     }: {
       name: string;
       dims: { width: number; height: number };
       screenHeight: number;
       expectedSide?: number;
+      fontScale?: number;
     }) => {
-      // side = min(dims.width, dims.height, screenHeight − CAPTION_RESERVE_PX);
+      const fontScaleSpy = fontScale
+        ? jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(fontScale)
+        : null;
+      // side = min(dims.width, dims.height, screenHeight − OVERLAY_CHROME_RESERVE_PX);
       // reserve-bound landscape rows pin the literal instead of mirroring the formula.
       const demoSide = expectedSide ?? Math.min(
         dims.width,
         dims.height,
-        screenHeight - CAPTION_RESERVE_PX
+        screenHeight - OVERLAY_CHROME_RESERVE_PX
       );
       const view = await renderDemo(dims, screenHeight);
       await advance(5100);
@@ -322,7 +389,7 @@ describe('HideShapeDemo', () => {
       const boxStyle = styleOf(labeled!);
       expect(boxStyle.width).toBe(demoSide);
       expect(boxStyle.height).toBe(demoSide);
-      expect(demoSide).toBeLessThanOrEqual(screenHeight - CAPTION_RESERVE_PX);
+      expect(demoSide).toBeLessThanOrEqual(screenHeight - OVERLAY_CHROME_RESERVE_PX);
 
       const punchBars = findStrokeBars(view, GlobalStyle.color.primaryColor500);
       expect(punchBars.length).toBe(TIGHT_BARS);
@@ -341,6 +408,7 @@ describe('HideShapeDemo', () => {
       const cy = (box.minY + box.maxY) / 2;
       expect(Math.abs(cx - expectedCx)).toBeLessThanOrEqual(0.02 * demoSide);
       expect(Math.abs(cy - expectedCy)).toBeLessThanOrEqual(0.02 * demoSide);
+      fontScaleSpy?.mockRestore();
     }
   );
 
@@ -510,6 +578,7 @@ describe('HideShapeDemo', () => {
     let captions = findCaptions(view);
     expect(captions).toHaveLength(1);
     expect(captions[0].props.pointerEvents).toBe('none');
+    expect(captions[0].props.numberOfLines).toBe(2);
     expect(captions[0].props.children).toBe(BAD_CAPTION);
     const labeled = findLabeledNode(view);
     expect(labeled).not.toBeNull();
