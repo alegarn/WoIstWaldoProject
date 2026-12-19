@@ -1,29 +1,14 @@
 import type { Point } from '../utils/shapeGeometry';
 import {
-  outlineMatchScore,
-  isWinningTrace,
-} from '../utils/shapeMatch';
-import {
   TIGHT_CONTOUR_POINTS,
   LOOSE_CIRCLE_POINTS,
-  SLOPPY_GUESS_A_POINTS,
-  SLOPPY_GUESS_B_POINTS,
-  ALMOST_BARN_GUESS_POINTS,
   resamplePolyline,
-  looseHideVsSloppyGuessScores,
-  looseHideVsExactGuessScore,
-  goodHideVsAlmostGuessScore,
-  DEMO_IMAGE_SIZE_PX,
+  BARN_CENTER,
 } from '../utils/shapeDemoData';
-
-const DEMO_IMAGE_SIZE = DEMO_IMAGE_SIZE_PX;
 
 const POLYLINE_CASES: [string, Point[]][] = [
   ['TIGHT_CONTOUR_POINTS', TIGHT_CONTOUR_POINTS],
   ['LOOSE_CIRCLE_POINTS', LOOSE_CIRCLE_POINTS],
-  ['SLOPPY_GUESS_A_POINTS', SLOPPY_GUESS_A_POINTS],
-  ['SLOPPY_GUESS_B_POINTS', SLOPPY_GUESS_B_POINTS],
-  ['ALMOST_BARN_GUESS_POINTS', ALMOST_BARN_GUESS_POINTS],
 ];
 
 function boundingBox(points: Point[]): { minX: number; minY: number; maxX: number; maxY: number } {
@@ -54,17 +39,6 @@ function totalArcLength(points: Point[]): number {
     total += Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y);
   }
   return total;
-}
-
-function nearestVertexDistance(point: Point, vertices: Point[]): number {
-  let min = Infinity;
-  for (const vertex of vertices) {
-    const distance = Math.hypot(point.x - vertex.x, point.y - vertex.y);
-    if (distance < min) {
-      min = distance;
-    }
-  }
-  return min;
 }
 
 describe('shapeDemoData polylines', () => {
@@ -141,99 +115,14 @@ describe('barn element trace', () => {
     expect(containedEdges).toBeGreaterThanOrEqual(3);
   });
 
-  it('ALMOST_BARN vertices stay within 0.015 normalized of the nearest TIGHT vertex', () => {
-    for (const point of ALMOST_BARN_GUESS_POINTS) {
-      expect(nearestVertexDistance(point, TIGHT_CONTOUR_POINTS)).toBeLessThanOrEqual(0.015);
-    }
-  });
-});
-
-describe('demo pair matrix (outlineMatchScore over the 320×320 demo space)', () => {
-  const SCORE_PARAMS = {
-    imageWidth: DEMO_IMAGE_SIZE,
-    imageHeight: DEMO_IMAGE_SIZE,
-  };
-
-  it('loose hide vs sloppy guesses: both honest fails in their bands', () => {
-    const { a, b } = looseHideVsSloppyGuessScores();
-    expect(Number.isFinite(a)).toBe(true);
-    expect(Number.isFinite(b)).toBe(true);
-    expect(a).toBeGreaterThanOrEqual(0.15);
-    expect(a).toBeLessThanOrEqual(0.55);
-    expect(b).toBeGreaterThanOrEqual(0.05);
-    expect(b).toBeLessThanOrEqual(0.40);
-    expect(
-      isWinningTrace({
-        hiddenShape: LOOSE_CIRCLE_POINTS,
-        guessShape: SLOPPY_GUESS_A_POINTS,
-        ...SCORE_PARAMS,
-      })
-    ).toBe(false);
-    expect(
-      isWinningTrace({
-        hiddenShape: LOOSE_CIRCLE_POINTS,
-        guessShape: SLOPPY_GUESS_B_POINTS,
-        ...SCORE_PARAMS,
-      })
-    ).toBe(false);
-  });
-
-  it('punchline: the exact barn trace FAILS against the loose hide', () => {
-    const score = looseHideVsExactGuessScore();
-    expect(Number.isFinite(score)).toBe(true);
-    expect(score).toBeGreaterThanOrEqual(0.05);
-    expect(score).toBeLessThanOrEqual(0.45);
-    expect(
-      isWinningTrace({
-        hiddenShape: LOOSE_CIRCLE_POINTS,
-        guessShape: TIGHT_CONTOUR_POINTS,
-        ...SCORE_PARAMS,
-      })
-    ).toBe(false);
-  });
-
-  it('good hide vs almost-barn guess: the follower WINS', () => {
-    const score = goodHideVsAlmostGuessScore();
-    expect(Number.isFinite(score)).toBe(true);
-    expect(score).toBeGreaterThanOrEqual(0.9);
-    expect(
-      isWinningTrace({
-        hiddenShape: TIGHT_CONTOUR_POINTS,
-        guessShape: ALMOST_BARN_GUESS_POINTS,
-        ...SCORE_PARAMS,
-      })
-    ).toBe(true);
-  });
-
-  it('helpers agree with direct outlineMatchScore computations', () => {
-    expect(looseHideVsSloppyGuessScores().a).toBe(
-      outlineMatchScore({
-        hiddenShape: LOOSE_CIRCLE_POINTS,
-        guessShape: SLOPPY_GUESS_A_POINTS,
-        ...SCORE_PARAMS,
-      })
-    );
-    expect(looseHideVsSloppyGuessScores().b).toBe(
-      outlineMatchScore({
-        hiddenShape: LOOSE_CIRCLE_POINTS,
-        guessShape: SLOPPY_GUESS_B_POINTS,
-        ...SCORE_PARAMS,
-      })
-    );
-    expect(looseHideVsExactGuessScore()).toBe(
-      outlineMatchScore({
-        hiddenShape: LOOSE_CIRCLE_POINTS,
-        guessShape: TIGHT_CONTOUR_POINTS,
-        ...SCORE_PARAMS,
-      })
-    );
-    expect(goodHideVsAlmostGuessScore()).toBe(
-      outlineMatchScore({
-        hiddenShape: TIGHT_CONTOUR_POINTS,
-        guessShape: ALMOST_BARN_GUESS_POINTS,
-        ...SCORE_PARAMS,
-      })
-    );
+  it('BARN_CENTER pins the raw TIGHT vertex centroid INCLUDING the closing duplicate (±0.002)', () => {
+    expect(typeof BARN_CENTER.x).toBe('number');
+    expect(typeof BARN_CENTER.y).toBe('number');
+    const rawCentroid = centroid(TIGHT_CONTOUR_POINTS);
+    expect(Math.abs(BARN_CENTER.x - rawCentroid.x)).toBeLessThanOrEqual(0.002);
+    expect(Math.abs(BARN_CENTER.y - rawCentroid.y)).toBeLessThanOrEqual(0.002);
+    expect(Math.abs(BARN_CENTER.x - 0.5828)).toBeLessThanOrEqual(0.002);
+    expect(Math.abs(BARN_CENTER.y - 0.6543)).toBeLessThanOrEqual(0.002);
   });
 });
 
@@ -263,8 +152,7 @@ describe('resamplePolyline', () => {
       const maxSpacing = Math.max(...spacings);
       const minSpacing = Math.min(...spacings);
       // Measured worst spacing ratios per target: TIGHT at 18 → 1.1446,
-      // TIGHT at 10 → 1.1741 (ALMOST at 10 → 1.1376, A at 18 → 1.0999);
-      // still roughly equalized.
+      // TIGHT at 10 → 1.1741; still roughly equalized.
       expect(maxSpacing / minSpacing).toBeLessThan(ratioTolerance);
     }
   });

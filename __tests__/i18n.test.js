@@ -108,20 +108,29 @@ describe('locale files', () => {
     }
   });
 
-  it('ships the hide shape-cue strings for every LANGUAGES code', () => {
+  it('ships the hide shape-cue a11y label for every LANGUAGES code', () => {
+    for (const { code } of LANGUAGES) {
+      const file = resolve(__dirname, '..', 'i18n', 'locales', `${code}.json`);
+      const parsed = JSON.parse(readFileSync(file, 'utf8'));
+
+      for (const key of ['hideCueLabel']) {
+        expect(typeof parsed.game?.picture?.[key]).toBe('string');
+        expect(parsed.game.picture[key].length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('ships the hide shape-cue v3 strings for every LANGUAGES code', () => {
     for (const { code } of LANGUAGES) {
       const file = resolve(__dirname, '..', 'i18n', 'locales', `${code}.json`);
       const parsed = JSON.parse(readFileSync(file, 'utf8'));
 
       for (const key of [
+        'hideCueTitleHide',
+        'hideCueTitleTooLoose',
+        'hideCueTitleBetter',
+        'hideCueTitleMoral',
         'hideCueLabel',
-        'hideCueFailLabel',
-        'hideCueExactFailsLabel',
-        'hideCueBadHideCaption',
-        'hideCueGuessCaption',
-        'hideCueExactFailsCaption',
-        'hideCueGoodHideCaption',
-        'hideCueFollowCaption',
       ]) {
         expect(typeof parsed.game?.picture?.[key]).toBe('string');
         expect(parsed.game.picture[key].length).toBeGreaterThan(0);
