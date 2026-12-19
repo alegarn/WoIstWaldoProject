@@ -42,18 +42,11 @@ const MARK_POP_MS = 200;
 const MARK_FADE_MS = 250;
 const MARK_SCALE_FROM = 0.6;
 
-// Device-tuned per user report: the precise contour sits left/up of the barn
-// on-device, so the tight polyline mapping shifts it right/down. Normalized
-// (fraction of the demo side) → identical on every screen size and
-// orientation. Applied to the TIGHT mapping only; the loose circle and the
-// BARN_CENTER framing math stay untouched.
-export const TIGHT_CONTOUR_NUDGE = { x: 0.012, y: 0.018 };
-
 // Verdict marks (red ✗ with the "too loose" verdict, green ✓ with the "that's
 // better" verdict), geometry normalized to the demo side so the marks stay on
 // the barn on every screen. Both marks are placed in the barn wrapper-local
 // basis: the wrapper transform p' = c + CONTENT_ZOOM·(p − c) + (tx, 0) maps
-// BARN_CENTER to the visible barn center (0.5·side, ≈0.693·side), so anchors
+// BARN_CENTER to the visible barn center (0.5·side, ≈0.683·side), so anchors
 // relative to BARN_CENTER land on the painted barn (a box-center anchor lands
 // up-left of it after the framing transform). Sizes are the VISIBLE spec; the
 // style factories divide by CONTENT_ZOOM because the wrapper zoom magnifies
@@ -83,7 +76,7 @@ export const MARK_CHECK = {
 // Barn-centered framing zoom: the wrapper (background + strokes) scales by
 // CONTENT_ZOOM around the demo box, so the shifted background still covers
 // the box after the barn moves to its center (right-edge coverage margin
-// ≈ 0.021·side, left ≈ 0.229·side at 1.25 — relative, every screen).
+// ≈ 0.047·side, left ≈ 0.203·side at 1.25 — relative, every screen).
 export const CONTENT_ZOOM = 1.25;
 
 // Vertical space kept free below the demo box so the overlay chrome (big-text
@@ -299,18 +292,14 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
     screenHeight - OVERLAY_CHROME_RESERVE_PX * Math.max(1, fontScale)
   );
 
-  // Box-local px mapping: normalized point · demoSide. The tight contour
-  // alone carries TIGHT_CONTOUR_NUDGE (device-tuned, right/down shift onto
-  // the painted barn); the loose circle stays at its raw normalized mapping.
+  // Box-local px mapping: normalized point · demoSide, raw for both
+  // polylines — the traced data already sits on the painted barn.
   const pointsPx = useMemo<Point[][]>(
     () =>
-      [
-        { points: CIRCLE_POINTS, nudge: { x: 0, y: 0 } },
-        { points: CONTOUR_POINTS, nudge: TIGHT_CONTOUR_NUDGE },
-      ].map(({ points, nudge }) =>
+      [CIRCLE_POINTS, CONTOUR_POINTS].map((points) =>
         points.map((point) => ({
-          x: (point.x + nudge.x) * demoSide,
-          y: (point.y + nudge.y) * demoSide,
+          x: point.x * demoSide,
+          y: point.y * demoSide,
         }))
       ),
     [demoSide]
@@ -318,11 +307,12 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
   const [circlePointsPx, contourPointsPx] = pointsPx;
 
   // Barn-centered framing: the barn's normalized centroid sits right of the
-  // box center (BARN_CENTER.x ≈ 0.583), so the composition reads off-center
+  // box center (BARN_CENTER.x ≈ 0.563), so the composition reads off-center
   // on every screen. Shifting the whole content left by
   // −(BARN_CENTER.x − 0.5) · CONTENT_ZOOM · demoSide moves the barn onto the
   // box center, and scaling by CONTENT_ZOOM keeps the shifted background
-  // covering the box (coverage margins stay positive on every side). Both
+  // covering the box (coverage margins stay positive on every side; right
+  // ≈ 0.047·side, left ≈ 0.203·side at 1.25 — relative, every screen). Both
   // transforms live on ONE wrapper holding background + strokes, so the
   // contours keep their box-local norm·side mapping EXACTLY on the painted
   // barn — relative math, resolution- and orientation-independent.

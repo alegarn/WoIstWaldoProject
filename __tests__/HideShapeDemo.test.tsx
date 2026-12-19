@@ -19,9 +19,9 @@
 // the loose stroke at the B3 end (`game.picture.hide-cue-cross`), and the
 // green ✓ tick pops at the B5 start (B5 = 750ms hold + 250ms check fade,
 // total duration unchanged) and drops at the B6 start
-// (`game.picture.hide-cue-check`); the tight contour px mapping adds the
-// device-tuned TIGHT_CONTOUR_NUDGE (+0.012/+0.018 normalized,
-// screen-independent); NO verdict pills, NO
+// (`game.picture.hide-cue-check`); the tight contour is an exact-contour
+// polyline pixel-traced from the painted barn silhouette (3/4 view) mapped
+// raw box-local (no offset); NO verdict pills, NO
 // captions, NO corridor band, NO guess strokes — those nodes never exist at
 // any point of the playback; the demo renders null after ≈7.6s (beats sum
 // 7412ms + 200ms fade); the demo box side is clamped to
@@ -44,7 +44,6 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 import HideShapeDemo, {
   OVERLAY_CHROME_RESERVE_PX,
   CONTENT_ZOOM,
-  TIGHT_CONTOUR_NUDGE,
   MARK_CHECK,
 } from '../components/Picture/HideShapeDemo';
 import { BARN_CENTER } from '../utils/shapeDemoData';
@@ -304,7 +303,7 @@ function wrapperScale(wrapper: TestInstance): number {
 }
 
 // Barn-centered framing: dx = −(BARN_CENTER.x − 0.5) · CONTENT_ZOOM · side
-// (≈ −0.1035 · side; barn lands at box center on every screen size).
+// (≈ −0.0784 · side; barn lands at box center on every screen size).
 function expectedWrapperTranslateX(demoSide: number): number {
   return -(BARN_CENTER.x - 0.5) * CONTENT_ZOOM * demoSide;
 }
@@ -413,7 +412,7 @@ describe('HideShapeDemo', () => {
     assertNoV2Nodes(view);
   });
 
-  it('pins the barn-centered content wrapper transform: translateX −24.84 and scale 1.25 at the default 240px fixture', async () => {
+  it('pins the barn-centered content wrapper transform: translateX −18.81 and scale 1.25 at the default 240px fixture', async () => {
     const view = await renderDemo();
     const demoSide = 240;
     await advance(B4_END_MS - 300);
@@ -423,7 +422,7 @@ describe('HideShapeDemo', () => {
     expect(wrapper!.props.pointerEvents).toBe('none');
     expect(CONTENT_ZOOM).toBe(1.25);
     expect(wrapperScale(wrapper!)).toBe(1.25);
-    expect(wrapperTranslateX(wrapper!)).toBeCloseTo(-24.84, 6);
+    expect(wrapperTranslateX(wrapper!)).toBeCloseTo(-18.81, 6);
     expect(wrapperTranslateX(wrapper!)).toBeCloseTo(expectedWrapperTranslateX(demoSide), 6);
 
     // Both drawings live INSIDE the wrapper so the translate+scale keep the
@@ -479,12 +478,12 @@ describe('HideShapeDemo', () => {
       expect(demoSide).toBeLessThanOrEqual(screenHeight - OVERLAY_CHROME_RESERVE_PX);
 
       // Style-level (pre-transform, box-local) bar center pin: the contour
-      // bars keep the norm·side mapping PLUS the device-tuned
-      // TIGHT_CONTOUR_NUDGE (+0.012/+0.018 normalized). The bbox-vs-centroid
-      // skew is (−0.0028, −0.0109) normalized and side-independent, so both
-      // windows sit under the nudge magnitude — the pin fails if either the
-      // nudge or the mapping drifts. Only the VISIBLE bars bound the contour
-      // (the loose stroke is still in the tree at opacity 0 here).
+      // bars keep the plain norm·side mapping (exact pixel-traced polyline,
+      // no offset). The drawn-bars bbox center sits left of the vertex-mean
+      // centroid (−0.017 x / −0.002 y normalized, resample + stroke
+      // inflation, side-independent), so the windows below fail if the
+      // mapping drifts. Only the VISIBLE bars bound the contour (the loose
+      // stroke is still in the tree at opacity 0 here).
       const primaryBars = findStrokeBars(view, GlobalStyle.color.primaryColor);
       const visibleBars = primaryBars.filter(
         (bar) => (styleOf(bar).opacity as number) > 0
@@ -493,18 +492,19 @@ describe('HideShapeDemo', () => {
       expect(visibleBars).toHaveLength(TIGHT_BARS);
       const box = unionBox(visibleBars.map((bar) => barBox(styleOf(bar))));
       const extent = Math.max(box.maxX - box.minX, box.maxY - box.minY);
-      // Traced barn max normalized dim is 0.301 of the demo side; floor pins
-      // the outline near full size, ceiling guards a degenerate contour.
-      expect(extent).toBeGreaterThanOrEqual(0.29 * demoSide);
+      // Traced barn max normalized dim is 0.2625 of the demo side (≈0.27
+      // drawn after resample + stroke width); floor pins the outline near
+      // full size, ceiling guards a degenerate contour.
+      expect(extent).toBeGreaterThanOrEqual(0.24 * demoSide);
       expect(extent).toBeLessThanOrEqual(0.35 * demoSide);
       const cx = (box.minX + box.maxX) / 2;
       const cy = (box.minY + box.maxY) / 2;
       expect(
-        Math.abs(cx - (BARN_NORMALIZED_CENTER.x + TIGHT_CONTOUR_NUDGE.x) * demoSide)
-      ).toBeLessThanOrEqual(0.006 * demoSide);
+        Math.abs(cx - BARN_NORMALIZED_CENTER.x * demoSide)
+      ).toBeLessThanOrEqual(0.02 * demoSide);
       expect(
-        Math.abs(cy - (BARN_NORMALIZED_CENTER.y + TIGHT_CONTOUR_NUDGE.y) * demoSide)
-      ).toBeLessThanOrEqual(0.015 * demoSide);
+        Math.abs(cy - BARN_NORMALIZED_CENTER.y * demoSide)
+      ).toBeLessThanOrEqual(0.01 * demoSide);
 
       // Wrapper transform pin: translateX scales with the demo side.
       const wrapper = findContentWrapper(view);
@@ -628,14 +628,14 @@ describe('HideShapeDemo', () => {
     expect(longArm).toBeDefined();
     // Wrapper-local pins are barn-basis by design: the wrapper transform
     // (translate + CONTENT_ZOOM scale) maps BARN_CENTER to the VISIBLE barn
-    // center (0.5·side, ≈0.693·side) — at the 240px fixture the cross center
-    // lands at (120.0, 166.3) — so these pre-transform pins hold
+    // center (0.5·side, ≈0.683·side) — at the 240px fixture the cross center
+    // lands at (120.0, 164.0) — so these pre-transform pins hold
     // post-transform and the marks sit on the painted barn.
     //
     // Tick vertex = BARN_CENTER + vertexOffset (barn basis, the same −0.03 /
     // +0.12 delta the old box-center geometry had from the box center).
-    expect(BARN_CENTER.x + MARK_CHECK.vertexOffset.x).toBeCloseTo(0.5528, 6);
-    expect(BARN_CENTER.y + MARK_CHECK.vertexOffset.y).toBeCloseTo(0.7743, 6);
+    expect(BARN_CENTER.x + MARK_CHECK.vertexOffset.x).toBeCloseTo(0.5327, 6);
+    expect(BARN_CENTER.y + MARK_CHECK.vertexOffset.y).toBeCloseTo(0.766733, 6);
     // Arm centers = vertex + half arm along the arm direction (both scaled
     // ÷CONTENT_ZOOM in the factory, so the deltas below are the visible
     // half-lengths/1.25 relative to BARN_CENTER): short −0.06088/+0.0832,

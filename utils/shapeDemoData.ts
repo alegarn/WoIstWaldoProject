@@ -1,44 +1,34 @@
-// Demo data traces the barn element (red gambrel roof, center-right) of
-// assets/tutorial/farm_pict_hide_320.jpg. The v3 hide-cue tutorial pairs a
-// loose hiding ring (the "too loose" beat) with the exact barn contour (the
-// punchline); BARN_CENTER drives the barn-centered content framing.
+// Demo data pixel-traces the painted barn element (red gambrel roof,
+// center-right) of assets/tutorial/farm_pict_hide_320.jpg as an asymmetric
+// 3/4-view silhouette (near-level ridge, eaves at different heights, slanted
+// trunk-side edge, flat base); occlusion approximations ±0.01
+// (trunk/cow/grass). The v3 hide-cue tutorial pairs a loose hiding ring (the
+// "too loose" beat) with the exact barn contour (the punchline); BARN_CENTER
+// drives the barn-centered content framing.
 import type { Point } from './shapeGeometry';
 
 export const TIGHT_CONTOUR_POINTS: Point[] = [
-  { x: 0.549, y: 0.503 },
-  { x: 0.561, y: 0.495 },
-  { x: 0.574, y: 0.49 },
-  { x: 0.586, y: 0.489 },
-  { x: 0.597, y: 0.493 },
-  { x: 0.654, y: 0.547 },
-  { x: 0.69, y: 0.578 },
-  { x: 0.708, y: 0.598 },
-  { x: 0.718, y: 0.606 },
-  { x: 0.724, y: 0.616 },
-  { x: 0.722, y: 0.68 },
-  { x: 0.722, y: 0.741 },
-  { x: 0.718, y: 0.759 },
-  { x: 0.708, y: 0.774 },
-  { x: 0.693, y: 0.784 },
-  { x: 0.675, y: 0.788 },
-  { x: 0.63, y: 0.789 },
-  { x: 0.575, y: 0.79 },
-  { x: 0.52, y: 0.789 },
-  { x: 0.483, y: 0.788 },
-  { x: 0.465, y: 0.784 },
-  { x: 0.45, y: 0.774 },
-  { x: 0.44, y: 0.759 },
-  { x: 0.436, y: 0.741 },
-  { x: 0.436, y: 0.68 },
-  { x: 0.436, y: 0.614 },
-  { x: 0.433, y: 0.604 },
-  { x: 0.507, y: 0.547 },
-  { x: 0.525, y: 0.526 },
-  { x: 0.549, y: 0.503 },
+  { x: 0.597, y: 0.522 },
+  { x: 0.635, y: 0.578 },
+  { x: 0.675, y: 0.656 },
+  { x: 0.669, y: 0.71 },
+  // corner smoothing for resample contract
+  { x: 0.666, y: 0.758 },
+  // corner smoothing for resample contract
+  { x: 0.658, y: 0.766 },
+  { x: 0.592, y: 0.768 },
+  { x: 0.519, y: 0.766 },
+  { x: 0.44, y: 0.73 },
+  { x: 0.4125, y: 0.675 },
+  { x: 0.43, y: 0.62 },
+  { x: 0.46, y: 0.55 },
+  { x: 0.53, y: 0.545 },
+  { x: 0.56, y: 0.535 },
+  { x: 0.597, y: 0.522 },
 ];
 
 // Vertex-mean centroid of the RAW TIGHT vertex list as written, INCLUDING the
-// duplicate closing vertex (no dedup) — ≈ (0.5828, 0.6543). Used by the demo
+// duplicate closing vertex (no dedup) — ≈ (0.5627, 0.6467). Used by the demo
 // to center its composition on the barn regardless of screen size.
 export const BARN_CENTER: Point = (() => {
   let sumX = 0;

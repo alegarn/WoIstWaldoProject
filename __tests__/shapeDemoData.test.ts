@@ -67,9 +67,11 @@ describe('shapeDemoData polylines', () => {
 });
 
 describe('barn element trace', () => {
-  const BARN_ELEMENT_BBOX = { minX: 0.425, minY: 0.45, maxX: 0.735, maxY: 0.795 };
+  // Pixel-measured painted barn bbox (3/4 view; trunk/cow/grass occlusion
+  // approximations ±0.01).
+  const BARN_ELEMENT_BBOX = { minX: 0.4125, minY: 0.522, maxX: 0.678, maxY: 0.766 };
   const BARN_EDGE_TOLERANCE = 0.06;
-  const BARN_ASPECT_RATIO = 0.967;
+  const BARN_ASPECT_RATIO = 1.088;
   const ASPECT_RATIO_TOLERANCE = 0.15;
   const CENTROID_TOLERANCE = 0.12;
 
@@ -87,16 +89,18 @@ describe('barn element trace', () => {
     expect(Math.abs(aspectRatio - BARN_ASPECT_RATIO)).toBeLessThanOrEqual(ASPECT_RATIO_TOLERANCE);
   });
 
-  it('TIGHT contour raw extent (max bbox side) is ≥0.29 and ≤0.45', () => {
+  it('TIGHT contour raw extent (max bbox side) is ≥0.24 and ≤0.45', () => {
     const tight = boundingBox(TIGHT_CONTOUR_POINTS);
     const extent = Math.max(tight.maxX - tight.minX, tight.maxY - tight.minY);
-    // Raw measured extent is 0.301; the HideShapeDemo extent-floor test is
-    // bar-derived (~1.5px real margin), so this RAW pin keeps an honest margin.
-    expect(extent).toBeGreaterThanOrEqual(0.29);
+    // Raw measured extent is 0.2625 (the pixel-traced 3/4-view silhouette is
+    // shorter than the old rounded-oval trace); the HideShapeDemo
+    // extent-floor test is bar-derived (~1.5px real margin), so this RAW pin
+    // keeps an honest margin.
+    expect(extent).toBeGreaterThanOrEqual(0.24);
     expect(extent).toBeLessThanOrEqual(0.45);
   });
 
-  it('LOOSE centroid sits within 0.12 per axis of the TIGHT centroid (0.583, 0.654)', () => {
+  it('LOOSE centroid sits within 0.12 per axis of the TIGHT centroid (0.563, 0.647)', () => {
     const tight = centroid(TIGHT_CONTOUR_POINTS);
     const center = centroid(LOOSE_CIRCLE_POINTS);
     expect(Math.abs(center.x - tight.x)).toBeLessThanOrEqual(CENTROID_TOLERANCE);
@@ -121,14 +125,14 @@ describe('barn element trace', () => {
     const rawCentroid = centroid(TIGHT_CONTOUR_POINTS);
     expect(Math.abs(BARN_CENTER.x - rawCentroid.x)).toBeLessThanOrEqual(0.002);
     expect(Math.abs(BARN_CENTER.y - rawCentroid.y)).toBeLessThanOrEqual(0.002);
-    expect(Math.abs(BARN_CENTER.x - 0.5828)).toBeLessThanOrEqual(0.002);
-    expect(Math.abs(BARN_CENTER.y - 0.6543)).toBeLessThanOrEqual(0.002);
+    expect(Math.abs(BARN_CENTER.x - 0.5627)).toBeLessThanOrEqual(0.002);
+    expect(Math.abs(BARN_CENTER.y - 0.6467)).toBeLessThanOrEqual(0.002);
   });
 });
 
 describe('resamplePolyline', () => {
   it.each([
-    [18, { loss: 0.03, spacingRatio: 1.15 }],
+    [18, { loss: 0.03, spacingRatio: 1.24 }],
     [10, { loss: 0.06, spacingRatio: 1.18 }],
   ])('returns exactly %i points with equalized spacing, preserved endpoints and arc length', (targetCount, { loss: lossTolerance, spacingRatio: ratioTolerance }) => {
     for (const [, points] of POLYLINE_CASES) {
@@ -141,8 +145,8 @@ describe('resamplePolyline', () => {
       const resampledLength = totalArcLength(resampled);
       expect(resampledLength).toBeGreaterThan(0);
       // Chord resampling legitimately shortens the traced polylines. Measured
-      // worst cases: TIGHT at 18 → 2.16% loss, TIGHT at 10 → 5.15% loss
-      // (the corner-heavy barn ring). Per-target floors leave headroom.
+      // worst cases: TIGHT at 18 → 2.30% loss, TIGHT at 10 → 4.02% loss.
+      // Per-target floors leave headroom.
       expect(Math.abs(resampledLength - originalLength)).toBeLessThanOrEqual(originalLength * lossTolerance);
 
       const spacings: number[] = [];
@@ -151,8 +155,11 @@ describe('resamplePolyline', () => {
       }
       const maxSpacing = Math.max(...spacings);
       const minSpacing = Math.min(...spacings);
-      // Measured worst spacing ratios per target: TIGHT at 18 → 1.1446,
-      // TIGHT at 10 → 1.1741; still roughly equalized.
+      // Measured worst spacing ratios per target: TIGHT at 18 → 1.2297,
+      // TIGHT at 10 → 1.17. The 18-point ceiling sits at 1.24 because the
+      // pixel-traced 3/4-view silhouette carries a sharp ~85° eave corner
+      // (uneven eaves) that chord resampling cannot equalize further within
+      // the ±0.008 corner-smoothing budget; the silhouette fidelity wins.
       expect(maxSpacing / minSpacing).toBeLessThan(ratioTolerance);
     }
   });
