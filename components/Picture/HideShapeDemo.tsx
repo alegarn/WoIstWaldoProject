@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { GlobalStyle } from '../../constants/theme';
 import type { Point } from '../../utils/shapeGeometry';
+import type { ViewStyle } from 'react-native';
 import {
   BARN_CENTER,
   resamplePolyline,
@@ -33,8 +34,51 @@ const BEAT_1_TEXT_MS = 900;
 const BEAT_2_HOLD_MS = 300;
 const BEAT_3_TEXT_MS = 750;
 const BEAT_4_HOLD_MS = 400;
-const BEAT_5_TEXT_MS = 1000;
+// B5 = 750ms praise hold + 250ms check fade-out (total unchanged: the B6
+// boundary stays at 6012ms and the full playback at 7612ms).
+const BEAT_5_TEXT_MS = 750;
 const BEAT_6_TEXT_MS = 1400;
+const MARK_POP_MS = 200;
+const MARK_FADE_MS = 250;
+const MARK_SCALE_FROM = 0.6;
+
+// Device-tuned per user report: the precise contour sits left/up of the barn
+// on-device, so the tight polyline mapping shifts it right/down. Normalized
+// (fraction of the demo side) → identical on every screen size and
+// orientation. Applied to the TIGHT mapping only; the loose circle and the
+// BARN_CENTER framing math stay untouched.
+export const TIGHT_CONTOUR_NUDGE = { x: 0.012, y: 0.018 };
+
+// Verdict marks (red ✗ with the "too loose" verdict, green ✓ with the "that's
+// better" verdict), geometry normalized to the demo side so the marks stay on
+// the barn on every screen. Both marks are placed in the barn wrapper-local
+// basis: the wrapper transform p' = c + CONTENT_ZOOM·(p − c) + (tx, 0) maps
+// BARN_CENTER to the visible barn center (0.5·side, ≈0.693·side), so anchors
+// relative to BARN_CENTER land on the painted barn (a box-center anchor lands
+// up-left of it after the framing transform). Sizes are the VISIBLE spec; the
+// style factories divide by CONTENT_ZOOM because the wrapper zoom magnifies
+// wrapper-local px 1.25×.
+const MARK_CROSS = {
+  armLength: 0.26,
+  thickness: 0.025,
+  center: BARN_CENTER,
+  rotations: ['45deg', '-45deg'],
+};
+// Tick arms radiate from the vertex (BARN_CENTER + vertexOffset, hanging
+// slightly below the barn center for visual balance) — short arm up-left,
+// long arm up-right, forming a ✓. Arm centers are vertex + half arm along
+// the arm direction, expressed as offsets from the vertex (no second-hand
+// arm-center literals). Offsets are the VISIBLE spec (half of the visible
+// arm length) like the sizes; the factory divides them by CONTENT_ZOOM too,
+// so the wrapper-local centers land at vertex + wrapper-local half-length
+// and both arms meet at the vertex. Rotations use the RN screen convention
+// (clockwise-positive, y-down): +50°/−60° here == the math-convention
+// −50°/+60° ✓ arms.
+export const MARK_CHECK = {
+  vertexOffset: { x: -0.03, y: 0.12 },
+  shortArm: { length: 0.12, thickness: 0.03, rotation: '50deg', offset: { x: -0.0386, y: -0.046 } },
+  longArm: { length: 0.22, thickness: 0.03, rotation: '-60deg', offset: { x: 0.055, y: -0.0953 } },
+};
 
 // Barn-centered framing zoom: the wrapper (background + strokes) scales by
 // CONTENT_ZOOM around the demo box, so the shifted background still covers
@@ -72,6 +116,115 @@ type AnimatedPolylineProps = {
   strokeWidth: number;
   color: string;
 };
+
+// Starts independent timings back-to-back on one beat entry: the entry ends
+// when the LAST child ends, and any interrupted child fails the whole entry.
+// Animated.parallel is avoided on purpose (see the beat-runner comment); this
+// bare delegator keeps stop/reset working for the cleanup-from-beats loop
+// without wrapping child start callbacks.
+function startedTogether(
+  animations: Animated.CompositeAnimation[]
+): Animated.CompositeAnimation {
+  return {
+    start: (endCallback?: (result: { finished: boolean }) => void) => {
+      // Empty input: nothing to wait for — settle immediately (every beat
+      // entry must end or the runner would stall).
+      if (animations.length === 0) {
+        endCallback?.({ finished: true });
+        return;
+      }
+      let pending = animations.length;
+      let settled = false;
+      const onChildEnd = (result: { finished: boolean }) => {
+        if (settled) {
+          return;
+        }
+        if (!result.finished) {
+          settled = true;
+          endCallback?.({ finished: false });
+          return;
+        }
+        pending -= 1;
+        if (pending === 0) {
+          settled = true;
+          endCallback?.({ finished: true });
+        }
+      };
+      for (const animation of animations) {
+        animation.start(onChildEnd);
+      }
+    },
+    stop: () => {
+      for (const animation of animations) {
+        animation.stop();
+      }
+    },
+    reset: () => {
+      for (const animation of animations) {
+        animation.reset();
+      }
+    },
+  };
+}
+
+// Cross bar: one arm of the ✗, centered on the barn (barn-basis placement:
+// BARN_CENTER maps through the wrapper transform to the visible barn
+// center). Lengths divide by CONTENT_ZOOM — the wrapper zoom magnifies
+// wrapper-local px 1.25×, so dividing keeps the VISIBLE bar at plan spec
+// (≈0.26·side long, ≈0.025·side thick), pill-rounded.
+function crossBarStyle(side: number, rotation: string): ViewStyle {
+  const armLength = (MARK_CROSS.armLength / CONTENT_ZOOM) * side;
+  const thickness = (MARK_CROSS.thickness / CONTENT_ZOOM) * side;
+  return {
+    position: 'absolute',
+    left: MARK_CROSS.center.x * side - armLength / 2,
+    top: MARK_CROSS.center.y * side - thickness / 2,
+    width: armLength,
+    height: thickness,
+    borderRadius: thickness / 2,
+    backgroundColor: GlobalStyle.color.danger,
+    transform: [{ rotate: rotation }],
+  };
+}
+
+type TickArm = {
+  length: number;
+  thickness: number;
+  rotation: string;
+  offset: { x: number; y: number };
+};
+
+// One arm of the ✓. Center = BARN_CENTER + vertexOffset + arm offset (all
+// wrapper-local barn-basis, see the mark constants); sizes and offsets
+// divide by CONTENT_ZOOM so the VISIBLE arms stay at spec and the offsets
+// (half of the visible arm length) stay half-lengths in wrapper-local
+// basis — arm centers = vertex + wrapper-local half-length, arms meet at
+// the vertex. A fixed small radius keeps the tick tips crisp (a
+// half-thickness pill would blur the vertex junction).
+function tickArmStyle(side: number, arm: TickArm): ViewStyle {
+  const length = (arm.length / CONTENT_ZOOM) * side;
+  const thickness = (arm.thickness / CONTENT_ZOOM) * side;
+  const centerX =
+    (BARN_CENTER.x +
+      MARK_CHECK.vertexOffset.x +
+      arm.offset.x / CONTENT_ZOOM) *
+    side;
+  const centerY =
+    (BARN_CENTER.y +
+      MARK_CHECK.vertexOffset.y +
+      arm.offset.y / CONTENT_ZOOM) *
+    side;
+  return {
+    position: 'absolute',
+    left: centerX - length / 2,
+    top: centerY - thickness / 2,
+    width: length,
+    height: thickness,
+    borderRadius: 2,
+    backgroundColor: GlobalStyle.color.success,
+    transform: [{ rotate: arm.rotation }],
+  };
+}
 
 const AnimatedPolyline: FC<AnimatedPolylineProps> = ({
   points,
@@ -133,6 +286,10 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
   ).current;
   const looseFade = useRef(new Animated.Value(1)).current;
   const overlayFade = useRef(new Animated.Value(1)).current;
+  const crossOpacity = useRef(new Animated.Value(0)).current;
+  const crossScale = useRef(new Animated.Value(MARK_SCALE_FROM)).current;
+  const checkOpacity = useRef(new Animated.Value(0)).current;
+  const checkScale = useRef(new Animated.Value(MARK_SCALE_FROM)).current;
   const isMountedRef = useRef(true);
 
   const fontScale = PixelRatio.getFontScale();
@@ -142,12 +299,18 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
     screenHeight - OVERLAY_CHROME_RESERVE_PX * Math.max(1, fontScale)
   );
 
+  // Box-local px mapping: normalized point · demoSide. The tight contour
+  // alone carries TIGHT_CONTOUR_NUDGE (device-tuned, right/down shift onto
+  // the painted barn); the loose circle stays at its raw normalized mapping.
   const pointsPx = useMemo<Point[][]>(
     () =>
-      [CIRCLE_POINTS, CONTOUR_POINTS].map((points) =>
+      [
+        { points: CIRCLE_POINTS, nudge: { x: 0, y: 0 } },
+        { points: CONTOUR_POINTS, nudge: TIGHT_CONTOUR_NUDGE },
+      ].map(({ points, nudge }) =>
         points.map((point) => ({
-          x: point.x * demoSide,
-          y: point.y * demoSide,
+          x: (point.x + nudge.x) * demoSide,
+          y: (point.y + nudge.y) * demoSide,
         }))
       ),
     [demoSide]
@@ -196,11 +359,45 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
       duration: LOOSE_FADE_MS,
       useNativeDriver: false,
     });
+    const crossPopIn = startedTogether([
+      Animated.timing(crossOpacity, {
+        toValue: 1,
+        duration: MARK_POP_MS,
+        useNativeDriver: false,
+      }),
+      Animated.timing(crossScale, {
+        toValue: 1,
+        duration: MARK_POP_MS,
+        useNativeDriver: false,
+      }),
+    ]);
+    const crossFadeOut = Animated.timing(crossOpacity, {
+      toValue: 0,
+      duration: MARK_FADE_MS,
+      useNativeDriver: false,
+    });
     const tightChain = Animated.sequence([
       ...contourValues.map(revealSegment),
       Animated.delay(BEAT_4_HOLD_MS),
     ]);
     const beat5Delay = Animated.delay(BEAT_5_TEXT_MS);
+    const checkPopIn = startedTogether([
+      Animated.timing(checkOpacity, {
+        toValue: 1,
+        duration: MARK_POP_MS,
+        useNativeDriver: false,
+      }),
+      Animated.timing(checkScale, {
+        toValue: 1,
+        duration: MARK_POP_MS,
+        useNativeDriver: false,
+      }),
+    ]);
+    const checkFadeOut = Animated.timing(checkOpacity, {
+      toValue: 0,
+      duration: MARK_FADE_MS,
+      useNativeDriver: false,
+    });
     const beat6Delay = Animated.delay(BEAT_6_TEXT_MS);
     const overlayFadeOut = Animated.timing(overlayFade, {
       toValue: 0,
@@ -210,10 +407,14 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
     const beats: { animation: Animated.CompositeAnimation; after?: () => void }[] = [
       { animation: beat1Delay, after: () => setBeat(2) },
       { animation: looseChain, after: () => setBeat(3) },
-      { animation: beat3TextDelay },
-      { animation: looseFadeOut, after: () => setBeat(4) },
+      // B3: the too-loose verdict shows while the cross pops in; at the beat
+      // end the loose stroke and the cross fade out together.
+      { animation: startedTogether([beat3TextDelay, crossPopIn]) },
+      { animation: startedTogether([looseFadeOut, crossFadeOut]), after: () => setBeat(4) },
       { animation: tightChain, after: () => setBeat(5) },
-      { animation: beat5Delay, after: () => setBeat(6) },
+      // B5: the praise holds while the check pops in; the last 250ms fade it.
+      { animation: startedTogether([beat5Delay, checkPopIn]) },
+      { animation: checkFadeOut, after: () => setBeat(6) },
       { animation: beat6Delay },
       { animation: overlayFadeOut, after: () => setCompleted(true) },
     ];
@@ -237,7 +438,16 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
         animation.reset();
       }
     };
-  }, [circleValues, contourValues, looseFade, overlayFade]);
+  }, [
+    circleValues,
+    contourValues,
+    looseFade,
+    overlayFade,
+    crossOpacity,
+    crossScale,
+    checkOpacity,
+    checkScale,
+  ]);
 
   if (completed) {
     return null;
@@ -300,6 +510,43 @@ const HideShapeDemo: FC<HideShapeDemoProps> = ({
             strokeWidth={DEMO_STROKE_WIDTH}
             color={GlobalStyle.color.primaryColor}
           />
+          {beat === 3 && (
+            <Animated.View
+              testID="game.picture.hide-cue-cross"
+              pointerEvents="none"
+              style={[
+                styles.layer,
+                { opacity: crossOpacity, transform: [{ scale: crossScale }] },
+              ]}
+            >
+              {MARK_CROSS.rotations.map((rotation) => (
+                <View
+                  key={`cross-bar-${rotation}`}
+                  pointerEvents="none"
+                  style={crossBarStyle(demoSide, rotation)}
+                />
+              ))}
+            </Animated.View>
+          )}
+          {beat === 5 && (
+            <Animated.View
+              testID="game.picture.hide-cue-check"
+              pointerEvents="none"
+              style={[
+                styles.layer,
+                { opacity: checkOpacity, transform: [{ scale: checkScale }] },
+              ]}
+            >
+              <View
+                pointerEvents="none"
+                style={tickArmStyle(demoSide, MARK_CHECK.shortArm)}
+              />
+              <View
+                pointerEvents="none"
+                style={tickArmStyle(demoSide, MARK_CHECK.longArm)}
+              />
+            </Animated.View>
+          )}
         </View>
       </View>
     </View>

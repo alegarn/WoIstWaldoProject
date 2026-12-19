@@ -11,7 +11,17 @@
 // CONTENT_ZOOM · demoSide}, {scale: CONTENT_ZOOM}]` so the barn lands at the
 // demo-box center on every screen: the loose circle self-traces during B2
 // (900–2406ms, 70ms cadence) and fades out (250ms) at the end of B3, the
-// tight contour self-traces during B4 (3406–5012ms); NO verdict pills, NO
+// tight contour self-traces during B4 (3406–5012ms); v3.1 adds two verdict
+// marks INSIDE the content wrapper, placed in the barn wrapper-local basis
+// (BARN_CENTER anchors map through the wrapper transform onto the visible
+// barn; sizes are spec/CONTENT_ZOOM) — the red ✗ cross pops in (opacity 0→1 +
+// scale 0.6→1, 200ms) at the B3 start and fades out (250ms) together with
+// the loose stroke at the B3 end (`game.picture.hide-cue-cross`), and the
+// green ✓ tick pops at the B5 start (B5 = 750ms hold + 250ms check fade,
+// total duration unchanged) and drops at the B6 start
+// (`game.picture.hide-cue-check`); the tight contour px mapping adds the
+// device-tuned TIGHT_CONTOUR_NUDGE (+0.012/+0.018 normalized,
+// screen-independent); NO verdict pills, NO
 // captions, NO corridor band, NO guess strokes — those nodes never exist at
 // any point of the playback; the demo renders null after ≈7.6s (beats sum
 // 7412ms + 200ms fade); the demo box side is clamped to
@@ -34,6 +44,8 @@ import { act, render, type RenderResult } from '@testing-library/react-native';
 import HideShapeDemo, {
   OVERLAY_CHROME_RESERVE_PX,
   CONTENT_ZOOM,
+  TIGHT_CONTOUR_NUDGE,
+  MARK_CHECK,
 } from '../components/Picture/HideShapeDemo';
 import { BARN_CENTER } from '../utils/shapeDemoData';
 import { GlobalStyle } from '../constants/theme';
@@ -47,6 +59,8 @@ const LOOSE_BARS = 17;
 const TIGHT_BARS = 17;
 const ROOT_TEST_ID = 'game.picture.hide-cue';
 const TITLE_TEST_ID = 'game.picture.hide-cue-title';
+const CROSS_TEST_ID = 'game.picture.hide-cue-cross';
+const CHECK_TEST_ID = 'game.picture.hide-cue-check';
 const VERDICT_TEST_ID = 'game.picture.hide-cue-verdict';
 const CAPTION_TEST_ID = 'game.picture.hide-cue-caption';
 const BAND_TEST_ID = 'game.picture.trace-band';
@@ -61,9 +75,9 @@ const TITLE_MORAL = i18n.t('game.picture.hideCueTitleMoral');
 const BARN_NORMALIZED_CENTER = BARN_CENTER;
 // Beat boundaries (ms) per the plan's beat table — 70ms/16ms segment cadence
 // over 17 bars each: B1 text 900; B2 trace 1206 + 300 hold = 2406; B3 text
-// 750 + 250 fade = 3406; B4 trace 1206 + 400 hold = 5012; B5 6012; B6 7412;
-// fade-out 200 → 7612. Assertions use targeted advances with slack for
-// ~16ms of frame-quantization drift.
+// 750 + 250 fade = 3406; B4 trace 1206 + 400 hold = 5012; B5 750 + 250 check
+// fade = 6012; B6 7412; fade-out 200 → 7612. Assertions use targeted advances
+// with slack for ~16ms of frame-quantization drift.
 const B1_END_MS = 900;
 const B2_END_MS = 2406;
 const B3_END_MS = 3406;
@@ -155,6 +169,36 @@ function findBandRoot(view: RenderResult): TestInstance | null {
     (node) => node.props.testID === BAND_TEST_ID
   );
   return matches[0] ?? null;
+}
+
+function findMark(view: RenderResult, testID: string): TestInstance[] {
+  return view.container.queryAll((node) => node.props.testID === testID);
+}
+
+// Pop state of a verdict mark: the scale Animated.Value sits in the wrapper's
+// transform as `{scale}` (0.6 → 1).
+function markScale(style: Style): number | undefined {
+  const transform = style.transform;
+  if (!Array.isArray(transform)) {
+    return undefined;
+  }
+  const entry = transform.find(
+    (item: Style) => item && typeof item === 'object' && 'scale' in item
+  );
+  return entry?.scale;
+}
+
+function findBarsInside(
+  view: RenderResult,
+  mark: TestInstance,
+  color: string
+): TestInstance[] {
+  return view.container.queryAll(
+    (node) =>
+      typeof node.type === 'string' &&
+      styleOf(node).backgroundColor === color &&
+      isInsideNode(node, mark)
+  );
 }
 
 function isInsideNode(node: TestInstance, ancestor: TestInstance): boolean {
@@ -435,8 +479,11 @@ describe('HideShapeDemo', () => {
       expect(demoSide).toBeLessThanOrEqual(screenHeight - OVERLAY_CHROME_RESERVE_PX);
 
       // Style-level (pre-transform, box-local) bar center pin: the contour
-      // bars keep the norm·side mapping — separate from the wrapper
-      // transform assertion below. Only the VISIBLE bars bound the contour
+      // bars keep the norm·side mapping PLUS the device-tuned
+      // TIGHT_CONTOUR_NUDGE (+0.012/+0.018 normalized). The bbox-vs-centroid
+      // skew is (−0.0028, −0.0109) normalized and side-independent, so both
+      // windows sit under the nudge magnitude — the pin fails if either the
+      // nudge or the mapping drifts. Only the VISIBLE bars bound the contour
       // (the loose stroke is still in the tree at opacity 0 here).
       const primaryBars = findStrokeBars(view, GlobalStyle.color.primaryColor);
       const visibleBars = primaryBars.filter(
@@ -452,8 +499,12 @@ describe('HideShapeDemo', () => {
       expect(extent).toBeLessThanOrEqual(0.35 * demoSide);
       const cx = (box.minX + box.maxX) / 2;
       const cy = (box.minY + box.maxY) / 2;
-      expect(Math.abs(cx - BARN_NORMALIZED_CENTER.x * demoSide)).toBeLessThanOrEqual(0.02 * demoSide);
-      expect(Math.abs(cy - BARN_NORMALIZED_CENTER.y * demoSide)).toBeLessThanOrEqual(0.02 * demoSide);
+      expect(
+        Math.abs(cx - (BARN_NORMALIZED_CENTER.x + TIGHT_CONTOUR_NUDGE.x) * demoSide)
+      ).toBeLessThanOrEqual(0.006 * demoSide);
+      expect(
+        Math.abs(cy - (BARN_NORMALIZED_CENTER.y + TIGHT_CONTOUR_NUDGE.y) * demoSide)
+      ).toBeLessThanOrEqual(0.015 * demoSide);
 
       // Wrapper transform pin: translateX scales with the demo side.
       const wrapper = findContentWrapper(view);
@@ -463,6 +514,145 @@ describe('HideShapeDemo', () => {
       fontScaleSpy?.mockRestore();
     }
   );
+
+  it('pops the red cross at the B3 start inside the content wrapper, fades it with the loose stroke, and drops it by the B4 start', async () => {
+    const view = await renderDemo();
+
+    // B1: no cross.
+    await advance(100);
+    expect(findMark(view, CROSS_TEST_ID)).toHaveLength(0);
+
+    // 2306: still B2 — no cross.
+    await advance(2306 - 100);
+    expect(findMark(view, CROSS_TEST_ID)).toHaveLength(0);
+
+    // 2454: 48ms into B3 — the pop (opacity 0→1 + scale 0.6→1, 200ms) is
+    // under way, and the mark lives INSIDE the content wrapper so it lands
+    // on the barn through the framing transform.
+    await advance(2454 - 2306);
+    const cross = findMark(view, CROSS_TEST_ID);
+    expect(cross).toHaveLength(1);
+    expect(cross[0].props.pointerEvents).toBe('none');
+    const wrapper = findContentWrapper(view);
+    expect(wrapper).not.toBeNull();
+    expect(isInsideNode(cross[0], wrapper!)).toBe(true);
+    const popStyle = styleOf(cross[0]);
+    expect(popStyle.opacity).toBeGreaterThan(0);
+    expect(markScale(popStyle)).toBeGreaterThan(0.6);
+
+    // 2900: pop settled at full opacity and scale.
+    await advance(2900 - 2454);
+    const settledStyle = styleOf(findMark(view, CROSS_TEST_ID)[0]);
+    expect(settledStyle.opacity).toBe(1);
+    expect(markScale(settledStyle)).toBe(1);
+
+    // 3300: mid-B3-end fade (last 250ms of the beat) — the cross fades
+    // together with the loose stroke.
+    await advance(3300 - 2900);
+    expect(styleOf(findMark(view, CROSS_TEST_ID)[0]).opacity).toBeLessThan(0.95);
+
+    // 3456: the cross is gone (B4 nominal start 3406 + frame-quantization
+    // slack — boundaries land on the next 16ms frame tick).
+    await advance(3456 - 3300);
+    expect(findMark(view, CROSS_TEST_ID)).toHaveLength(0);
+  });
+
+  it('pops the green check at the B5 start (750ms hold + 250ms fade, B5 end unchanged) and drops it by the B6 start', async () => {
+    const view = await renderDemo();
+
+    // 4900: B4 tail — no check yet.
+    await advance(4900);
+    expect(findMark(view, CHECK_TEST_ID)).toHaveLength(0);
+
+    // 5060: 48ms into B5 — the pop is under way, inside the content wrapper.
+    await advance(5060 - 4900);
+    const check = findMark(view, CHECK_TEST_ID);
+    expect(check).toHaveLength(1);
+    expect(check[0].props.pointerEvents).toBe('none');
+    const wrapper = findContentWrapper(view);
+    expect(wrapper).not.toBeNull();
+    expect(isInsideNode(check[0], wrapper!)).toBe(true);
+    const popStyle = styleOf(check[0]);
+    expect(popStyle.opacity).toBeGreaterThan(0);
+    expect(markScale(popStyle)).toBeGreaterThan(0.6);
+
+    // 5700: pop settled; the 750ms hold ends at 5762 before the 250ms fade.
+    await advance(5700 - 5060);
+    const settledStyle = styleOf(findMark(view, CHECK_TEST_ID)[0]);
+    expect(settledStyle.opacity).toBe(1);
+    expect(markScale(settledStyle)).toBe(1);
+
+    // 5900: mid-fade (5762–6012).
+    await advance(5900 - 5700);
+    expect(styleOf(findMark(view, CHECK_TEST_ID)[0]).opacity).toBeLessThan(0.95);
+
+    // 6080: the check is gone (B6 nominal start 6012 + frame-quantization
+    // slack) — B5 end stays at 6012 within one frame tick.
+    await advance(6080 - 5900);
+    expect(findMark(view, CHECK_TEST_ID)).toHaveLength(0);
+  });
+
+  it('draws the verdict marks in theme colors with pinned barn-basis geometry inside the content wrapper', async () => {
+    const demoSide = 240;
+    const view = await renderDemo();
+
+    // 2900: the cross is fully popped.
+    await advance(2900);
+    const cross = findMark(view, CROSS_TEST_ID);
+    expect(cross).toHaveLength(1);
+    const crossBars = findBarsInside(view, cross[0], GlobalStyle.color.danger);
+    expect(crossBars).toHaveLength(2);
+    for (const bar of crossBars) {
+      const style = styleOf(bar);
+      expect(style.position).toBe('absolute');
+      expect(style.width).toBeCloseTo((0.26 / CONTENT_ZOOM) * demoSide, 6);
+      expect(style.height).toBeCloseTo((0.025 / CONTENT_ZOOM) * demoSide, 6);
+      expect(style.left + style.width / 2).toBeCloseTo(BARN_CENTER.x * demoSide, 6);
+      expect(style.top + style.height / 2).toBeCloseTo(BARN_CENTER.y * demoSide, 6);
+    }
+    const rotations = crossBars
+      .map((bar) => styleOf(bar).transform[0].rotate)
+      .sort();
+    expect(rotations).toEqual(['-45deg', '45deg']);
+
+    // 5700: the check is fully popped (fade starts at 5762).
+    await advance(5700 - 2900);
+    const check = findMark(view, CHECK_TEST_ID);
+    expect(check).toHaveLength(1);
+    expect(isInsideNode(check[0], findContentWrapper(view)!)).toBe(true);
+    const checkBars = findBarsInside(view, check[0], GlobalStyle.color.success);
+    expect(checkBars).toHaveLength(2);
+    const shortArm = checkBars.find((bar) => styleOf(bar).width < (0.14 / CONTENT_ZOOM) * demoSide);
+    const longArm = checkBars.find((bar) => styleOf(bar).width >= (0.14 / CONTENT_ZOOM) * demoSide);
+    expect(shortArm).toBeDefined();
+    expect(longArm).toBeDefined();
+    // Wrapper-local pins are barn-basis by design: the wrapper transform
+    // (translate + CONTENT_ZOOM scale) maps BARN_CENTER to the VISIBLE barn
+    // center (0.5·side, ≈0.693·side) — at the 240px fixture the cross center
+    // lands at (120.0, 166.3) — so these pre-transform pins hold
+    // post-transform and the marks sit on the painted barn.
+    //
+    // Tick vertex = BARN_CENTER + vertexOffset (barn basis, the same −0.03 /
+    // +0.12 delta the old box-center geometry had from the box center).
+    expect(BARN_CENTER.x + MARK_CHECK.vertexOffset.x).toBeCloseTo(0.5528, 6);
+    expect(BARN_CENTER.y + MARK_CHECK.vertexOffset.y).toBeCloseTo(0.7743, 6);
+    // Arm centers = vertex + half arm along the arm direction (both scaled
+    // ÷CONTENT_ZOOM in the factory, so the deltas below are the visible
+    // half-lengths/1.25 relative to BARN_CENTER): short −0.06088/+0.0832,
+    // long +0.014/+0.04376.
+    const shortStyle = styleOf(shortArm!);
+    expect(shortStyle.width).toBeCloseTo((0.12 / CONTENT_ZOOM) * demoSide, 6);
+    expect(shortStyle.height).toBeCloseTo((0.03 / CONTENT_ZOOM) * demoSide, 6);
+    expect(shortStyle.transform[0].rotate).toBe('50deg');
+    expect(shortStyle.left + shortStyle.width / 2).toBeCloseTo((BARN_CENTER.x - 0.06088) * demoSide, 6);
+    expect(shortStyle.top + shortStyle.height / 2).toBeCloseTo((BARN_CENTER.y + 0.0832) * demoSide, 6);
+    const longStyle = styleOf(longArm!);
+    expect(longStyle.width).toBeCloseTo((0.22 / CONTENT_ZOOM) * demoSide, 6);
+    expect(longStyle.height).toBeCloseTo((0.03 / CONTENT_ZOOM) * demoSide, 6);
+    expect(longStyle.transform[0].rotate).toBe('-60deg');
+    expect(longStyle.left + longStyle.width / 2).toBeCloseTo((BARN_CENTER.x + 0.014) * demoSide, 6);
+    expect(longStyle.top + longStyle.height / 2).toBeCloseTo((BARN_CENTER.y + 0.04376) * demoSide, 6);
+  });
 
   it('draws the loose circle FIRST, self-tracing during B2 only: staggered ~70ms reveal in primaryColor', async () => {
     const view = await renderDemo();
