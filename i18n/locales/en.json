@@ -615,6 +615,7 @@
       "switchToPrivate": "Switch to private",
       "tutorial": "Tutorial",
       "guessWalkthrough": "Guess screen how-to",
+      "shapeCue": "Hide shape demo how-to",
       "moreOptions": "More options",
       "switchFailed": "Could not switch scope."
     },

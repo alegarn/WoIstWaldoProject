@@ -9,6 +9,7 @@ import ShowPicture from './ShowPicture';
 import HideShapeDemo from './HideShapeDemo';
 import GameInstructions from '../Instructions/GameInstructions';
 import RetractableSidebar from '../UI/RetractableSidebar';
+import useHideShapeCueOnce from '../../hooks/useHideShapeCueOnce';
 
 import { setImageDimensions } from '../../utils/imageDimensions';
 import TutorialOverlay from '../UI/TutorialOverlay';
@@ -38,9 +39,9 @@ export default function HidePicture({
   const [touchLocation, setTouchLocation] = useState(null);
   const [target, setTarget] = useState(null);
   const [showModal, setShowModal] = useState(false);
-  const [hasShownShapeCue, setHasShownShapeCue] = useState(false);
 
   const isShapeMode = mode === 'shape';
+  const shapeCueGate = useHideShapeCueOnce(isShapeMode);
 
   const screenWidth = screenDimensions.width;
   const screenHeight = screenDimensions.height;
@@ -62,9 +63,6 @@ export default function HidePicture({
     setMode(nextMode);
     if (nextMode !== 'shape') {
       setOutline(null);
-      if (isShapeMode) {
-        setHasShownShapeCue(true);
-      }
       return;
     }
     // Mode-switch reset contract, both directions: entering point mode drops
@@ -243,7 +241,7 @@ export default function HidePicture({
     return(
       <>
         {renderPicture()}
-        {isShapeMode && !hasShownShapeCue && !isE2EMode() && (
+        {isShapeMode && shapeCueGate === 'play' && !isE2EMode() && (
           <HideShapeDemo imageDimensionStyle={imageDimensionStyle} screenHeight={screenHeight} />
         )}
         {renderModePicker()}

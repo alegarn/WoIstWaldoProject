@@ -12,6 +12,7 @@ jest.mock('../utils/storageDatum', () => ({
   savePreferredLanguage: jest.fn(() => Promise.resolve(null)),
   setOnboardingCompleted: jest.fn(() => Promise.resolve(null)),
   setGuessPathWalkthroughSeen: jest.fn(() => Promise.resolve(null)),
+  setHideShapeCueSeen: jest.fn(() => Promise.resolve(null)),
   setQuickTutorialSeen: jest.fn(() => Promise.resolve(null)),
   setGroupsIntroSeen: jest.fn(() => Promise.resolve(null)),
   setGroupsDetailSeen: jest.fn(() => Promise.resolve(null)),
@@ -41,7 +42,7 @@ import {
   isE2EMode,
 } from '../utils/e2eMode';
 import { isWinningTrace } from '../utils/shapeMatch';
-import { setAppOpenCount, setGroupsDetailSeen, setGroupsIntroSeen, setGuessPathWalkthroughSeen, setQuickTutorialSeen } from '../utils/storageDatum';
+import { setAppOpenCount, setGroupsDetailSeen, setGroupsIntroSeen, setGuessPathWalkthroughSeen, setHideShapeCueSeen, setQuickTutorialSeen } from '../utils/storageDatum';
 
 describe('e2eMode helpers', () => {
   const originalE2EMode = process.env.EXPO_PUBLIC_E2E_MODE;
@@ -333,6 +334,7 @@ describe('e2eMode helpers', () => {
   it('marks the guess-path walkthrough seen during the e2e onboarding bypass only', async () => {
     expect(await ensureE2EOnboardingBypass()).toBe(false);
     expect(setGuessPathWalkthroughSeen).not.toHaveBeenCalled();
+    expect(setHideShapeCueSeen).not.toHaveBeenCalled();
     expect(setQuickTutorialSeen).not.toHaveBeenCalled();
     expect(setGroupsIntroSeen).not.toHaveBeenCalled();
     expect(setGroupsDetailSeen).not.toHaveBeenCalled();
@@ -343,6 +345,8 @@ describe('e2eMode helpers', () => {
     expect(await ensureE2EOnboardingBypass()).toBe(true);
     expect(setGuessPathWalkthroughSeen).toHaveBeenCalledTimes(1);
     expect(setGuessPathWalkthroughSeen).toHaveBeenCalledWith(true);
+    expect(setHideShapeCueSeen).toHaveBeenCalledTimes(1);
+    expect(setHideShapeCueSeen).toHaveBeenCalledWith(true);
     expect(setQuickTutorialSeen).toHaveBeenCalledTimes(1);
     expect(setQuickTutorialSeen).toHaveBeenCalledWith(true);
     expect(setGroupsIntroSeen).toHaveBeenCalledTimes(1);

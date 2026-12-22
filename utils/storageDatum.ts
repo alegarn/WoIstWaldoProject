@@ -24,6 +24,7 @@ const UI_LOCALE_KEY = 'uiLocale';
 const ONBOARDING_COMPLETED_KEY = 'onboardingCompleted';
 const GUESS_PATH_WALKTHROUGH_SEEN_KEY = 'guessPathWalkthroughSeen';
 const QUICK_TUTORIAL_SEEN_KEY = 'quickTutorialSeen';
+const HIDE_SHAPE_CUE_SEEN_KEY = 'hideShapeCueSeen';
 const GROUPS_INTRO_SEEN_KEY = 'groupsIntroSeen';
 const GROUPS_DETAIL_SEEN_KEY = 'groupsDetailSeen';
 const APP_OPEN_COUNT_KEY = 'appOpenCount';
@@ -625,6 +626,16 @@ export async function getQuickTutorialSeen(): Promise<boolean> {
 
 export async function setQuickTutorialSeen(value: boolean): Promise<null> {
   await setItem(QUICK_TUTORIAL_SEEN_KEY, value ? 'true' : 'false');
+  return null;
+}
+
+export async function getHideShapeCueSeen(): Promise<boolean> {
+  const stored = await getItem(HIDE_SHAPE_CUE_SEEN_KEY);
+  return stored === 'true';
+}
+
+export async function setHideShapeCueSeen(value: boolean): Promise<null> {
+  await setItem(HIDE_SHAPE_CUE_SEEN_KEY, value ? 'true' : 'false');
   return null;
 }
 
