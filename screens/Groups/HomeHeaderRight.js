@@ -10,7 +10,7 @@ import { useGroupsHub } from '../../hooks/useGroupsHub';
 import { AuthContext } from '../../store/auth-context';
 import { GlobalStyle } from '../../constants/theme';
 
-export function HomeHeaderRight({ navigation, tintColor, onStartTutorial, onOpenGuessWalkthrough }) {
+export function HomeHeaderRight({ navigation, tintColor, onStartTutorial, onOpenGuessWalkthrough, onReplayShapeCue }) {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
   const authContext = useContext(AuthContext);
@@ -85,6 +85,13 @@ export function HomeHeaderRight({ navigation, tintColor, onStartTutorial, onOpen
       icon: 'help-circle-outline',
       testID: 'home.menu.guess-walkthrough',
       onPress: select(() => onOpenGuessWalkthrough?.()),
+    },
+    {
+      key: 'shape-cue',
+      label: t('groups.menu.shapeCue'),
+      icon: 'shapes-outline',
+      testID: 'home.menu.shape-cue',
+      onPress: select(() => onReplayShapeCue?.()),
     },
   ];
 

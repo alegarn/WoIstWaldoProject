@@ -52,7 +52,7 @@ describe('HomeHeaderRight', () => {
     Alert.alert.mockRestore();
   });
 
-  function renderHeader({ activeGroup, groupsHubData, navigation = { navigate: jest.fn() }, authContext = {}, onOpenGuessWalkthrough } = {}) {
+  function renderHeader({ activeGroup, groupsHubData, navigation = { navigate: jest.fn() }, authContext = {}, onOpenGuessWalkthrough, onReplayShapeCue } = {}) {
     useActiveGroup.mockReturnValue(activeGroup);
     const refresh = jest.fn();
     useGroupsHub.mockReturnValue({ data: groupsHubData, refresh });
@@ -60,7 +60,12 @@ describe('HomeHeaderRight', () => {
     act(() => {
       renderer = create(
         <AuthContext.Provider value={authContext}>
-          <HomeHeaderRight navigation={navigation} tintColor="#fff" onOpenGuessWalkthrough={onOpenGuessWalkthrough} />
+          <HomeHeaderRight
+            navigation={navigation}
+            tintColor="#fff"
+            onOpenGuessWalkthrough={onOpenGuessWalkthrough}
+            onReplayShapeCue={onReplayShapeCue}
+          />
         </AuthContext.Provider>
       );
     });
@@ -270,6 +275,30 @@ describe('HomeHeaderRight', () => {
     });
 
     expect(onOpenGuessWalkthrough).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes onReplayShapeCue when pressing the shape cue menu item', () => {
+    const onReplayShapeCue = jest.fn();
+    const { renderer } = renderHeader({
+      activeGroup: {
+        scope: { kind: 'public' },
+        activeGroupId: null,
+        setActive: jest.fn(),
+        clear: jest.fn(),
+      },
+      groupsHubData: { owned: [], joined: [] },
+      onReplayShapeCue,
+    });
+
+    openMenu(renderer);
+
+    const row = renderer.root.findByProps({ testID: 'home.menu.shape-cue' });
+    expect(row).toBeTruthy();
+    act(() => {
+      row.props.onPress();
+    });
+
+    expect(onReplayShapeCue).toHaveBeenCalledTimes(1);
   });
 
   it('no longer offers the groups row in the overflow menu', () => {

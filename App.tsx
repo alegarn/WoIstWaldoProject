@@ -85,7 +85,8 @@ import {
   validateStoredSession,
 } from './utils/auth';
 import { ensureE2EOnboardingBypass, isE2EMode } from './utils/e2eMode';
-import { getOnboardingCompleted, incrementAppOpenCount } from './utils/storageDatum';
+import { getOnboardingCompleted, incrementAppOpenCount, setHideShapeCueSeen } from './utils/storageDatum';
+import { replayHideShapeCue } from './utils/replayHideShapeCue';
 import { flush, getPending } from './utils/sessionScoreStore';
 
 // The app-open counter bumps ONCE per authenticated launch per app process.
@@ -212,6 +213,7 @@ function AuthenticatedStack({ authContext }: { authContext: AuthContextValue }) 
                   tintColor={tintColor}
                   onStartTutorial={() => navigation.setParams({ tutorialToken: Date.now() })}
                   onOpenGuessWalkthrough={() => navigation.navigate('GuessPathScreen', { showWalkthrough: true })}
+                  onReplayShapeCue={() => replayHideShapeCue({ setSeen: setHideShapeCueSeen, navigate: navigation.navigate })}
                 />
                 <GroupsIconButton
                   color={tintColor}

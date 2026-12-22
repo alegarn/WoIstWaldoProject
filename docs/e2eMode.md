@@ -39,6 +39,7 @@ Called once at app boot (`App.tsx`), this bypass writes deterministic onboarding
 - **Onboarding completed**: `setOnboardingCompleted(true)`.
 - **Guess-path walkthrough seen**: `setGuessPathWalkthroughSeen(true)` — the paged category walkthrough on `GuessPathScreen` never auto-shows in E2E mode (an in-screen `isE2EMode()` guard provides a second layer).
 - **Quick tutorial seen**: `setQuickTutorialSeen(true)` — the home quick-tutorial modal never shows in E2E mode.
+- **Hide shape-cue seen**: `setHideShapeCueSeen(true)` — the shape-cue overlay never renders in E2E mode (in-hook + render-gate `!isE2EMode()` guards provide second layers).
 
 ## Practical Usage in Tests
 When writing a Maestro flow:

@@ -120,6 +120,10 @@ import enLocale from '../i18n/locales/en.json';
 import { E2E_SHAPE_POLYGON } from '../utils/e2eMode';
 import { LOUPE_LONG_PRESS_MS } from '../utils/loupeGeometry';
 
+const localStoreMock = jest.requireMock('../utils/localStore');
+
+const HIDE_SHAPE_CUE_SEEN_KEY = 'hideShapeCueSeen';
+
 // Landscape 640×480 image on a 320×640 screen resolves the picture surface to
 // 320×240, so this triangle normalizes to (0.1,0.1) → (0.9,0.1) → (0.5,0.9)
 // (+ auto-close) — the same drawable stroke the guess side pins.
@@ -373,40 +377,80 @@ describe('HidePicture', () => {
     });
   });
 
-  describe('hide shape cue (one-shot)', () => {
-    it('renders the shape cue when the shape chip is selected', async () => {
-      const screen = await renderToPicture();
-
-      expect(screen.queryByTestId('game.picture.hide-cue')).toBeNull();
-
-      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
-
-      expect(screen.queryByTestId('game.picture.hide-cue')).not.toBeNull();
+  describe('hide shape cue (persisted once)', () => {
+    beforeEach(() => {
+      localStoreMock.__reset();
     });
 
-    it('removes the cue on point chip press and does not re-render it when shape is re-selected (one-shot latch)', async () => {
+    it('renders the shape cue on the first shape activation and persists the seen flag', async () => {
       const screen = await renderToPicture();
 
-      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
-      expect(screen.queryByTestId('game.picture.hide-cue')).not.toBeNull();
-
-      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-point'));
       expect(screen.queryByTestId('game.picture.hide-cue')).toBeNull();
 
       await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
+
+      await screen.findByTestId('game.picture.hide-cue');
+      expect(localStoreMock.setItem).toHaveBeenCalledWith(HIDE_SHAPE_CUE_SEEN_KEY, 'true');
+    });
+
+    it('removes the cue on point chip press and does not re-render it when shape is re-selected (one-shot latch, regression pin)', async () => {
+      const screen = await renderToPicture();
+
+      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
+      await screen.findByTestId('game.picture.hide-cue');
+
+      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-point'));
+      await screen.findByTestId('game.picture.mode-picker');
+      expect(screen.queryByTestId('game.picture.hide-cue')).toBeNull();
+
+      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
+      await screen.findByTestId('game.picture.shape-surface');
       expect(screen.queryByTestId('game.picture.hide-cue')).toBeNull();
       expect(screen.queryByTestId('game.picture.shape-surface')).not.toBeNull();
     });
 
-    it('in e2e mode, the shape cue is suppressed while the outline auto-seed and confirm modal stay intact', async () => {
+    it('in e2e mode, the shape cue is suppressed with zero seen-flag storage traffic while the outline auto-seed and confirm modal stay intact', async () => {
       setE2EMode(true);
       const screen = await renderToPicture();
 
       await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
 
+      await screen.findByTestId('game.picture.shape-surface');
       expect(screen.queryByTestId('game.picture.hide-cue')).toBeNull();
       expect(screen.queryByTestId('game.picture.shape-outline')).not.toBeNull();
       expect(confirmModalQuery(screen)).not.toBeNull();
+      expect(localStoreMock.getItem).not.toHaveBeenCalledWith(HIDE_SHAPE_CUE_SEEN_KEY);
+      expect(localStoreMock.setItem).not.toHaveBeenCalledWith(HIDE_SHAPE_CUE_SEEN_KEY, expect.any(String));
+      expect(localStoreMock.__store.has(HIDE_SHAPE_CUE_SEEN_KEY)).toBe(false);
+    });
+
+    it('does not render the cue when the seen flag is already persisted (seeded hideShapeCueSeen) and keeps the shape surface and confirm flow intact', async () => {
+      localStoreMock.__store.set(HIDE_SHAPE_CUE_SEEN_KEY, 'true');
+      const screen = await renderToPicture();
+
+      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
+
+      await screen.findByTestId('game.picture.shape-surface');
+      expect(screen.queryByTestId('game.picture.hide-cue')).toBeNull();
+      expect(confirmModalQuery(screen)).toBeNull();
+
+      await fireShapePan(STROKE_VERTICES);
+      expect(screen.queryByTestId('game.picture.shape-outline')).not.toBeNull();
+      expect(confirmModalQuery(screen)).not.toBeNull();
+    });
+
+    it('still renders the cue when reading the seen flag rejects (fail-open invariant pin)', async () => {
+      localStoreMock.getItem.mockImplementationOnce(async (key) => {
+        if (key === HIDE_SHAPE_CUE_SEEN_KEY) {
+          throw new Error('seen flag read failed');
+        }
+        return localStoreMock.__store.get(key) ?? null;
+      });
+      const screen = await renderToPicture();
+
+      await fireEvent.press(screen.getByTestId('game.picture.mode-chip-shape'));
+
+      await screen.findByTestId('game.picture.hide-cue');
     });
   });
 

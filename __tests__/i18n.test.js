@@ -138,6 +138,16 @@ describe('locale files', () => {
     }
   });
 
+  it('ships the shape-cue replay menu label for every LANGUAGES code', () => {
+    for (const { code } of LANGUAGES) {
+      const file = resolve(__dirname, '..', 'i18n', 'locales', `${code}.json`);
+      const parsed = JSON.parse(readFileSync(file, 'utf8'));
+
+      expect(typeof parsed.groups?.menu?.shapeCue).toBe('string');
+      expect(parsed.groups.menu.shapeCue.length).toBeGreaterThan(0);
+    }
+  });
+
   it('registers a translation bundle for every LANGUAGES code', () => {
     for (const { code } of LANGUAGES) {
       expect(i18n.hasResourceBundle(code, 'translation')).toBe(true);

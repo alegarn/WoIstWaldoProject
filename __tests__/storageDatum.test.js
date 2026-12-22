@@ -70,6 +70,7 @@ import {
   getDeckCountForScope,
   getE2EHiddenGuessCard,
   getGuessPathWalkthroughSeen,
+  getHideShapeCueSeen,
   getLastImageId,
   getLastImageUuid,
   getLocalImages,
@@ -101,6 +102,7 @@ import {
   setGroupsDetailSeen,
   setGroupsIntroSeen,
   setGuessPathWalkthroughSeen,
+  setHideShapeCueSeen,
   setOnboardingCompleted,
   setQuickTutorialSeen,
   storeImageList,
@@ -336,6 +338,23 @@ describe('storageDatum utilities', () => {
 
     AsyncStorage.getItem.mockResolvedValueOnce(null);
     expect(await getQuickTutorialSeen()).toBe(false);
+  });
+
+  it('stores the hide shape cue seen flag as string booleans and treats missing values as false', async () => {
+    await setHideShapeCueSeen(true);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('hideShapeCueSeen', 'true');
+
+    AsyncStorage.getItem.mockResolvedValueOnce('true');
+    expect(await getHideShapeCueSeen()).toBe(true);
+
+    await setHideShapeCueSeen(false);
+    expect(AsyncStorage.setItem).toHaveBeenCalledWith('hideShapeCueSeen', 'false');
+
+    AsyncStorage.getItem.mockResolvedValueOnce('false');
+    expect(await getHideShapeCueSeen()).toBe(false);
+
+    AsyncStorage.getItem.mockResolvedValueOnce(null);
+    expect(await getHideShapeCueSeen()).toBe(false);
   });
 
   describe('private groups intro flags + app open counter (Task 1a)', () => {

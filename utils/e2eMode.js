@@ -2,7 +2,7 @@ import { Image as ReactNativeImage } from 'react-native';
 
 import { RANKING as DUMMY_RANKING } from '../data/dummy-data';
 import ImageModel from '../models/image';
-import { savePreferredLanguage, setAppOpenCount, setGroupsDetailSeen, setGroupsIntroSeen, setGuessPathWalkthroughSeen, setOnboardingCompleted, setQuickTutorialSeen } from './storageDatum';
+import { savePreferredLanguage, setAppOpenCount, setGroupsDetailSeen, setGroupsIntroSeen, setGuessPathWalkthroughSeen, setHideShapeCueSeen, setOnboardingCompleted, setQuickTutorialSeen } from './storageDatum';
 import { getCategoryAsset } from './categoryAssets';
 import { handlePicturePress } from './targetLocation';
 
@@ -177,6 +177,7 @@ export async function ensureE2EOnboardingBypass() {
     savePreferredLanguage('en'),
     setOnboardingCompleted(true),
     setGuessPathWalkthroughSeen(true),
+    setHideShapeCueSeen(true),
     setQuickTutorialSeen(true),
     setGroupsIntroSeen(true),
     setGroupsDetailSeen(true),
